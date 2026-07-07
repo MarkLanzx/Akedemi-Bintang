@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Akademi Bintang - Premium Kids Learning</title>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Nunito', 'sans-serif'],
+                    },
+                    colors: {
+                        pastel: {
+                            pink: '#FFD1DC',
+                            blue: '#AEC6CF',
+                            purple: '#C3B1E1',
+                            green: '#B2EBF2',
+                            yellow: '#FDFD96'
+                        }
+                    },
+                    animation: {
+                        'bounce-slow': 'bounce 3s infinite',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'float': 'float 4s ease-in-out infinite',
+                        'pop-in': 'popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+                        'slide-up': 'slideUp 0.4s ease-out forwards',
+                        'fade-in': 'fadeIn 0.3s ease-out forwards',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        },
+                        popIn: {
+                            '0%': { opacity: '0', transform: 'scale(0.8)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' },
+                        },
+                        slideUp: {
+                            '0%': { opacity: '0', transform: 'translateY(20px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #FFD1DC 0%, #C3B1E1 50%, #AEC6CF 100%);
+            background-attachment: fixed;
+            overflow: hidden; /* App-like feel */
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+        }
+
+        .premium-shadow {
+            box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.1), 0 4px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+
+        .btn-press {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-press:active {
+            transform: scale(0.95);
+        }
+
+        /* Particle System for Fireworks */
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: firework 0.8s ease-out forwards;
+        }
+
+        @keyframes firework {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* Star Animation to Top Right */
+        .flying-star {
+            position: fixed;
+            font-size: 2rem;
+            pointer-events: none;
+            z-index: 1000;
+            animation: flyToCorner 1.2s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+        }
+
+        @keyframes flyToCorner {
+            0% { transform: translate(var(--startX), var(--startY)) scale(0); opacity: 0; }
+            20% { transform: translate(var(--startX), calc(var(--startY) - 40px)) scale(1.5); opacity: 1; }
+            100% { transform: translate(calc(100vw - 50px), 30px) scale(0.5); opacity: 0; }
+        }
+        
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="root" class="h-screen w-full flex justify-center items-center overflow-hidden"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // Premium Sound System menggunakan Native Web Audio API
+        const Sound = {
+            ctx: null,
+            init: async function() {
+                if (this.ctx) return;
+                try {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                } catch (e) {
+                    console.warn("Web Audio API tidak disokong", e);
+                }
+            },
+            playTone: function(freq, type, duration, delay = 0, volume = 0.1) {
+                if (!this.ctx) return;
+                try {
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+                    
+                    gain.gain.setValueAtTime(volume, this.ctx.currentTime + delay);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + delay + duration);
+                    
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    
+                    osc.start(this.ctx.currentTime + delay);
+                    osc.stop(this.ctx.currentTime + delay + duration);
+                } catch (err) {
+                    console.error("Gagal memainkan audio:", err);
+                }
+            },
+            playPop: function() {
+                this.playTone(392, "sine", 0.15, 0, 0.15); // G5 (Soft Pop)
+            },
+            playSoftClick: function() {
+                this.playTone(261.63, "sine", 0.08, 0, 0.12); // C5 (Soft Tap)
+            },
+            playSuccess: function() {
+                const now = 0;
+                this.playTone(261.63, "triangle", 0.3, now, 0.1);       
+                this.playTone(329.63, "triangle", 0.3, now + 0.08, 0.1);  
+                this.playTone(392.00, "triangle", 0.3, now + 0.16, 0.1);  
+                this.playTone(523.25, "triangle", 0.4, now + 0.24, 0.12); 
+            },
+            playSparkle: function() {
+                const now = 0;
+                this.playTone(1046.50, "sine", 0.15, now, 0.05);        
+                this.playTone(1318.51, "sine", 0.15, now + 0.05, 0.05); 
+                this.playTone(1567.98, "sine", 0.15, now + 0.10, 0.05); 
+                this.playTone(2093.00, "sine", 0.25, now + 0.15, 0.05); 
+            },
+            playError: function() {
+                this.playTone(130.81, "sawtooth", 0.25, 0, 0.12); // Rendah & tidak menjengkelkan
+                this.playTone(120.00, "sawtooth", 0.25, 0.05, 0.1);
+            }
+        };
+
+        const DICT = {
+            ms: {
+                appName: "Akademi Bintang",
+                loginTitle: "Daftar Masuk",
+                namePlaceholder: "Nama Hebat Anda",
+                agePlaceholder: "Umur Anda (3-7)",
+                selectAvatar: "Pilih Avatar:",
+                startBtn: "Mula Bermain! ✨",
+                nameRequired: "Sila masukkan nama!",
+                ageRequired: "Sila masukkan umur 3-7 tahun.",
+                level: "Tahap",
+                mathCategory: "Matematik Mudah",
+                readingCategory: "Membaca Pantas",
+                leaderboard: "Senarai Juara",
+                settings: "Tetapan Masa",
+                time30: "30 Saat",
+                time60: "1 Minit",
+                timeInf: "Tiada Had",
+                mode: "Mod Permainan",
+                modeObj: "Objektif (Pilihan)",
+                modeMix: "Campuran Pintar",
+                score: "Markah",
+                correct: "Hebat!",
+                timeout: "Masa Tamat!",
+                playAgain: "Main Lagi",
+                back: "Kembali"
+            },
+            en: {
+                appName: "Star Academy",
+                loginTitle: "Welcome",
+                namePlaceholder: "Your Awesome Name",
+                agePlaceholder: "Your Age (3-7)",
+                selectAvatar: "Choose Avatar:",
+                startBtn: "Start Playing! ✨",
+                nameRequired: "Please enter a name!",
+                ageRequired: "Please enter age 3-7.",
+                level: "Level",
+                mathCategory: "Basic Math",
+                readingCategory: "Fast Reading",
+                leaderboard: "Champions",
+                settings: "Time Settings",
+                time30: "30 Seconds",
+                time60: "1 Minute",
+                timeInf: "No Limit",
+                mode: "Game Mode",
+                modeObj: "Objective (Choices)",
+                modeMix: "Smart Mix",
+                score: "Score",
+                correct: "Awesome!",
+                timeout: "Time's Up!",
+                playAgain: "Play Again",
+                back: "Back"
+            }
+        };
+
+        const AVATARS = ['👦', '👧', '🤖', '🦄', '🐼', '🐰', '🐱', '🐦'];
+
+        const MOCK_LEADERBOARD = [
+            { id: 1, name: "Ali", score: 1450, stars: 55, avatar: '👦' },
+            { id: 2, name: "Sara", score: 1210, stars: 43, avatar: '👧' },
+            { id: 3, name: "Panda Cute", score: 1100, stars: 39, avatar: '🐼' },
+            { id: 4, name: "Zack", score: 950, stars: 30, avatar: '🤖' },
+            { id: 5, name: "Mia", score: 820, stars: 25, avatar: '🦄' },
+        ];
+
+        const BungaApi = ({ x, y }) => {
+            const particles = Array.from({ length: 15 }).map((_, i) => {
+                const angle = (i * 24) * (Math.PI / 180);
+                const distance = 60 + Math.random() * 60;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                const colors = ['#FFD700', '#FF69B4', '#00FFFF', '#32CD32', '#FF4500', '#DA70D6'];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                
+                return (
+                    <div key={i} className="particle"
+                         style={{
+                             left: x, top: y,
+                             backgroundColor: color,
+                             width: '10px', height: '10px',
+                             '--tx': `${tx}px`, '--ty': `${ty}px`
+                         }}
+                    />
+                );
+            });
+            return <>{particles}</>;
+        };
+
+        const FlyingStar = ({ startX, startY }) => {
+            return (
+                <div className="flying-star" style={{ '--startX': `${startX}px`, '--startY': `${startY}px` }}>
+                    ⭐
+                </div>
+            );
+        };
+
+        const Button = ({ onClick, children, className = "", variant = "primary" }) => {
+            const baseStyle = "w-full py-4 rounded-3xl font-bold text-xl btn-press premium-shadow flex justify-center items-center gap-2 transition-colors";
+            const variants = {
+                primary: "bg-gradient-to-r from-pink-400 to-purple-400 text-white hover:from-pink-500 hover:to-purple-500 border-b-4 border-purple-600",
+                secondary: "bg-white text-purple-600 hover:bg-gray-50 border-b-4 border-gray-200",
+                card: "bg-white/80 backdrop-blur-md text-gray-800 hover:bg-white border-2 border-transparent hover:border-purple-300",
+                choice: "glass-panel text-2xl text-gray-800 hover:bg-white/90 border-b-4 border-gray-300"
+            };
+
+            const handleClick = (e) => {
+                Sound.playPop();
+                if (onClick) onClick(e);
+            };
+
+            return (
+                <button onClick={handleClick} className={`${baseStyle} ${variants[variant]} ${className}`}>
+                    {children}
+                </button>
+            );
+        };
+
+        const Game = ({ settings, user, t, onExit, triggerReward }) => {
+            const [timeLeft, setTimeLeft] = useState(settings.time);
+            const [qData, setQData] = useState(null);
+            const [status, setStatus] = useState('playing'); // playing, correct, timeout
+            const [seqState, setSeqState] = useState([]); // For builder/sorting mode
+
+            // Pool Emojis yang sangat pelbagai
+            const EMOJIS = ['🍎', '🍌', '🍓', '🍊', '🍇', '🍉', '🥕', '🍍', '🍒', '🎈', '🚗', '🧸', '🍦', '🧁', '🍪'];
+            const ANIMALS = [
+                { char: '🐱', name: 'Kucing', en: 'Cat' },
+                { char: '🐼', name: 'Panda', en: 'Panda' },
+                { char: '🐰', name: 'Arnab', en: 'Rabbit' },
+                { char: '🐦', name: 'Burung', en: 'Bird' },
+                { char: '🦁', name: 'Singa', en: 'Lion' },
+                { char: '🐸', name: 'Katak', en: 'Frog' },
+                { char: '🐯', name: 'Harimau', en: 'Tiger' },
+                { char: '🐒', name: 'Monyet', en: 'Monkey' }
+            ];
+
+            // Penjana Soalan Rawak & Pelbagai
+            const generateQ = () => {
+                const c = settings.category;
+                const l = user.level;
+                const isMixMode = settings.mode === 'mix';
+                
+                setStatus('playing');
+                setSeqState([]);
+
+                if (c === 'math') {
+                    if (l === 1) {
+                        // --- TAHAP 1 (3-4 Tahun): Kenal Nombor / Kuantiti ---
+                        const activeSubtype = isMixMode ? (Math.random() > 0.5 ? 'count' : 'compare') : 'count';
+
+                        if (activeSubtype === 'count') {
+                            const f = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+                            const count = Math.floor(Math.random() * 5) + 1; // Kira 1 hingga 5
+                            const qStr = Array(count).fill(f).join(' ');
+                            let opts = [count];
+                            while (opts.length < 3) {
+                                let wrong = Math.floor(Math.random() * 5) + 1;
+                                if (!opts.includes(wrong)) opts.push(wrong);
+                            }
+                            setQData({ 
+                                type: 'obj', 
+                                questionText: "Berapakah jumlah objek di bawah?",
+                                q: qStr, 
+                                ans: count, 
+                                opts: opts.sort(() => Math.random() - 0.5) 
+                            });
+                        } else {
+                            // Banding kuantiti (Compare)
+                            const f1 = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+                            let f2 = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+                            while(f1 === f2) { f2 = EMOJIS[Math.floor(Math.random() * EMOJIS.length)]; }
+
+                            const count1 = Math.floor(Math.random() * 3) + 3; // 3-5
+                            const count2 = Math.floor(Math.random() * 2) + 1; // 1-2
+                            
+                            const leftSide = Array(count1).fill(f1).join('');
+                            const rightSide = Array(count2).fill(f2).join('');
+
+                            setQData({
+                                type: 'obj',
+                                questionText: "Kumpulan manakah yang LEBIH BANYAK?",
+                                q: `Kumpulan A: ${leftSide}  |  Kumpulan B: ${rightSide}`,
+                                ans: "Kumpulan A",
+                                opts: ["Kumpulan A", "Kumpulan B"].sort(() => Math.random() - 0.5)
+                            });
+                        }
+
+                    } else if (l === 2) {
+                        // --- TAHAP 2 (5-6 Tahun): Susunan & Urutan Nombor ---
+                        const activeSubtype = isMixMode ? (Math.random() > 0.5 ? 'sort' : 'missing') : 'missing';
+
+                        if (activeSubtype === 'missing') {
+                            // Nombor Hilang (e.g. 1, 2, ?, 4)
+                            const start = Math.floor(Math.random() * 6) + 1;
+                            const seq = [start, start + 1, start + 2, start + 3];
+                            const missingIdx = Math.floor(Math.random() * 4);
+                            const ans = seq[missingIdx];
+                            seq[missingIdx] = '?';
+                            
+                            let opts = [ans];
+                            while(opts.length < 3) {
+                                let wrong = Math.floor(Math.random() * 10) + 1;
+                                if (!opts.includes(wrong)) opts.push(wrong);
+                            }
+                            setQData({ 
+                                type: 'obj', 
+                                questionText: "Apakah nombor yang tertinggal?",
+                                q: seq.join(' ➔ '), 
+                                ans: ans, 
+                                opts: opts.sort(() => Math.random() - 0.5) 
+                            });
+                        } else {
+                            // Susun Nombor (Interactive sequence)
+                            const start = Math.floor(Math.random() * 5) + 1;
+                            const sortedSeq = [start, start + 1, start + 2, start + 3].map(String);
+                            setQData({
+                                type: 'sequence',
+                                questionText: "Susun nombor mengikut tertib MENAIK:",
+                                words: [...sortedSeq].sort(() => Math.random() - 0.5),
+                                ans: sortedSeq
+                            });
+                        }
+
+                    } else {
+                        // --- TAHAP 3 (6-7 Tahun): Asas Kira-kira Tambah & Tolak ---
+                        const activeSubtype = isMixMode ? (Math.random() > 0.5 ? 'math' : 'visual_math') : 'math';
+                        const isAdd = Math.random() > 0.5;
+                        const a = Math.floor(Math.random() * 6) + 2; // 2 to 7
+                        const b = Math.floor(Math.random() * 5) + 1; // 1 to 5
+
+                        if (activeSubtype === 'math') {
+                            let ans, qStr;
+                            if (isAdd) {
+                                ans = a + b;
+                                qStr = `${a} + ${b} = ?`;
+                            } else {
+                                const max = Math.max(a, b);
+                                const min = Math.min(a, b);
+                                ans = max - min;
+                                qStr = `${max} - ${min} = ?`;
+                            }
+                            let opts = [ans];
+                            while (opts.length < 3) {
+                                let wrong = Math.floor(Math.random() * 13);
+                                if (!opts.includes(wrong)) opts.push(wrong);
+                            }
+                            setQData({ 
+                                type: 'obj', 
+                                questionText: "Mari selesaikan operasi asas ini!",
+                                q: qStr, 
+                                ans: ans, 
+                                opts: opts.sort(() => Math.random() - 0.5) 
+                            });
+                        } else {
+                            // Visual Math (Ada bantuan gambar)
+                            const f = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+                            const term1 = Array(a).fill(f).join('');
+                            const term2 = Array(b).fill(f).join('');
+                            const ans = a + b;
+
+                            let opts = [ans];
+                            while (opts.length < 3) {
+                                let wrong = Math.floor(Math.random() * 12) + 2;
+                                if (!opts.includes(wrong)) opts.push(wrong);
+                            }
+
+                            setQData({
+                                type: 'obj',
+                                questionText: "Kira jumlah semua objek:",
+                                q: `${term1}   +   ${term2}`,
+                                ans: ans,
+                                opts: opts.sort(() => Math.random() - 0.5)
+                            });
+                        }
+                    }
+                } else {
+                    // ==================== READING CATEGORY ====================
+                    if (l === 1) {
+                        // --- TAHAP 1 (3-4 Tahun): Kenal Huruf ---
+                        const activeSubtype = isMixMode ? (Math.random() > 0.5 ? 'letter_match' : 'initial_sound') : 'initial_sound';
+
+                        if (activeSubtype === 'initial_sound') {
+                            // Padankan Huruf Awal dengan Gambar
+                            const pair = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
+                            const initialLetter = pair.name.charAt(0);
+                            
+                            let opts = [pair.name + " " + pair.char];
+                            while (opts.length < 3) {
+                                let wrongPair = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
+                                let wrongStr = wrongPair.name + " " + wrongPair.char;
+                                if (!opts.includes(wrongStr)) opts.push(wrongStr);
+                            }
+                            setQData({ 
+                                type: 'obj', 
+                                questionText: `Huruf "${initialLetter}" bermula dengan gambar apa?`,
+                                q: initialLetter, 
+                                ans: opts[0], 
+                                opts: opts.sort(() => Math.random() - 0.5) 
+                            });
+                        } else {
+                            // Padankan huruf besar ke huruf kecil
+                            const alphabet = "ABCDEFGHJKLMNOPRSTUVWY";
+                            const char = alphabet[Math.floor(Math.random() * alphabet.length)];
+                            const big = char;
+                            const small = char.toLowerCase();
+
+                            let opts = [small];
+                            while(opts.length < 3) {
+                                let wrong = alphabet[Math.floor(Math.random() * alphabet.length)].toLowerCase();
+                                if(!opts.includes(wrong)) opts.push(wrong);
+                            }
+
+                            setQData({
+                                type: 'obj',
+                                questionText: "Padankan huruf besar dengan huruf kecil yang betul:",
+                                q: `${big} ➔ ?`,
+                                ans: small,
+                                opts: opts.sort(() => Math.random() - 0.5)
+                            });
+                        }
+
+                    } else if (l === 2) {
+                        // --- TAHAP 2 (5-6 Tahun): Suku Kata KV+KV ---
+                        const activeSubtype = isMixMode ? (Math.random() > 0.5 ? 'syllable_combine' : 'word_complete') : 'syllable_combine';
+
+                        const syllablePool = [
+                            { p1: 'BO', p2: 'LA', ans: 'BOLA ⚽' },
+                            { p1: 'BU', p2: 'KU', ans: 'BUKU 📖' },
+                            { p1: 'SU', p2: 'SU', ans: 'SUSU 🥛' },
+                            { p1: 'ME', p2: 'JA', ans: 'MEJA 🪑' },
+                            { p1: 'FE', p2: 'RI', ans: 'FERI 🛳️' },
+                            { p1: 'BA', p2: 'JU', ans: 'BAJU 👕' },
+                            { p1: 'TA', p2: 'LI', ans: 'TALI 🪢' },
+                            { p1: 'RO', p2: 'TI', ans: 'ROTI 🍞' }
+                        ];
+
+                        const target = syllablePool[Math.floor(Math.random() * syllablePool.length)];
+
+                        if (activeSubtype === 'syllable_combine') {
+                            let opts = [target.ans];
+                            while (opts.length < 3) {
+                                let wrong = syllablePool[Math.floor(Math.random() * syllablePool.length)].ans;
+                                if (!opts.includes(wrong)) opts.push(wrong);
+                            }
+                            setQData({ 
+                                type: 'obj', 
+                                questionText: "Gabungkan suku kata menjadi perkataan lengkap:",
+                                q: `${target.p1} + ${target.p2} = ?`, 
+                                ans: target.ans, 
+                                opts: opts.sort(() => Math.random() - 0.5) 
+                            });
+                        } else {
+                            // Isi tempat kosong (Word completion)
+                            let opts = [target.p2];
+                            while(opts.length < 3) {
+                                let wrong = syllablePool[Math.floor(Math.random() * syllablePool.length)].p2;
+                                if(!opts.includes(wrong)) opts.push(wrong);
+                            }
+                            setQData({
+                                type: 'obj',
+                                questionText: `Lengkapkan ejaan perkataan "${target.ans}":`,
+                                q: `${target.p1} + [ ? ]`,
+                                ans: target.p2,
+                                opts: opts.sort(() => Math.random() - 0.5)
+                            });
+                        }
+
+                    } else {
+                        // --- TAHAP 3 (6-7 Tahun): Bina Ayat Pendek ---
+                        const sents = [
+                            { seq: ["Saya", "makan", "nasi"], context: "makan nasi 🍚" },
+                            { seq: ["Panda", "makan", "buluh"], context: "panda comel 🐼" },
+                            { seq: ["Kucing", "tidur", "lena"], context: "kucing tidur 🐱" },
+                            { seq: ["Arnab", "lompat", "tinggi"], context: "arnab lompat 🐰" },
+                            { seq: ["Adik", "baca", "buku"], context: "baca buku 📖" },
+                            { seq: ["Bapa", "beli", "robot"], context: "bapa beli robot 🤖" }
+                        ];
+                        const target = sents[Math.floor(Math.random() * sents.length)];
+                        
+                        setQData({ 
+                            type: 'build', 
+                            questionText: `Susun perkataan supaya menjadi ayat yang betul (${target.context}):`,
+                            words: [...target.seq].sort(() => Math.random() - 0.5), 
+                            ans: target.seq 
+                        });
+                    }
+                }
+            };
+
+            // Init Q
+            useEffect(() => {
+                if (!qData) generateQ();
+            }, [qData]);
+
+            // Timer
+            useEffect(() => {
+                if (timeLeft === null || status !== 'playing') return;
+                if (timeLeft <= 0) {
+                    setStatus('timeout');
+                    Sound.playError();
+                    return;
+                }
+                const t = setTimeout(() => setTimeLeft(l => l - 1), 1000);
+                return () => clearTimeout(t);
+            }, [timeLeft, status]);
+
+            const handleAnswerClick = (e, opt) => {
+                if (status !== 'playing') return;
+                if (opt === qData.ans) {
+                    setStatus('correct');
+                    triggerReward(e, 10);
+                    setTimeout(generateQ, 1600);
+                } else {
+                    Sound.playError();
+                    e.target.classList.add('animate-bounce-slow');
+                    setTimeout(() => e.target.classList.remove('animate-bounce-slow'), 500);
+                }
+            };
+
+            const handleBuildWord = (e, word) => {
+                if (status !== 'playing') return;
+                Sound.playSoftClick();
+                const newState = [...seqState, word];
+                setSeqState(newState);
+                
+                // For sentence builders & sequence sorters
+                if (newState.length === qData.ans.length) {
+                    if (newState.join(' ') === qData.ans.join(' ')) {
+                        setStatus('correct');
+                        triggerReward(e, 15);
+                        setTimeout(generateQ, 1600);
+                    } else {
+                        Sound.playError();
+                        setTimeout(() => setSeqState([]), 600);
+                    }
+                }
+            };
+
+            if (!qData) return null;
+
+            return (
+                <div className="w-full h-full max-w-md mx-auto flex flex-col p-4 animate-fade-in relative z-10">
+                    {/* Top HUD */}
+                    <div className="flex justify-between items-center mb-4">
+                        <button onClick={onExit} className="bg-white/60 p-3 rounded-full premium-shadow hover:bg-white transition-colors">
+                            <i className="fas fa-times text-gray-700"></i>
+                        </button>
+                        {timeLeft !== null && (
+                            <div className={`font-black text-2xl px-4 py-1.5 rounded-full ${timeLeft <= 5 ? 'text-red-500 bg-red-100 animate-pulse' : 'text-purple-600 bg-white/80'}`}>
+                                ⏱ {timeLeft}s
+                            </div>
+                        )}
+                        <div className="font-bold text-xl text-yellow-500 bg-white/80 px-4 py-2 rounded-2xl premium-shadow">
+                            ⭐ {user.stars}
+                        </div>
+                    </div>
+
+                    {/* Question Indicator */}
+                    <div className="text-center mb-2">
+                        <span className="text-xs font-extrabold uppercase tracking-widest text-purple-600 bg-purple-100/80 px-3 py-1 rounded-full">
+                            {settings.category === 'math' ? '🧮 ' + t.mathCategory : '📖 ' + t.readingCategory} • {t.level} {user.level}
+                        </span>
+                    </div>
+
+                    {/* Question Area */}
+                    <div className="flex-1 flex flex-col justify-center items-center mb-6 relative">
+                        {status === 'correct' && (
+                            <div className="absolute inset-0 flex items-center justify-center z-20 animate-pop-in">
+                                <div className="bg-green-400 text-white font-extrabold text-4xl px-8 py-4 rounded-[2rem] shadow-2xl rotate-[-5deg] border-4 border-white">
+                                    {t.correct} ✨
+                                </div>
+                            </div>
+                        )}
+                        {status === 'timeout' && (
+                            <div className="absolute inset-0 flex items-center justify-center z-20 animate-pop-in">
+                                <div className="bg-red-400 text-white font-extrabold text-4xl px-8 py-4 rounded-[2rem] shadow-2xl rotate-[5deg] border-4 border-white">
+                                    {t.timeout} ⏰
+                                </div>
+                            </div>
+                        )}
+
+                        <div className={`w-full glass-panel p-6 rounded-[2.5rem] text-center min-h-[220px] flex flex-col items-center justify-center transition-all ${status !== 'playing' ? 'opacity-50 blur-sm' : ''}`}>
+                            <p className="text-sm font-bold text-gray-500 mb-4">{qData.questionText || "Selesaikan permainan di bawah:"}</p>
+                            
+                            <div className="text-3xl md:text-4xl font-black text-gray-800 leading-tight mb-4 tracking-wide max-h-[140px] overflow-y-auto hide-scrollbar">
+                                {qData.q}
+                            </div>
+                            
+                            {/* Sequence / Build state area */}
+                            {(qData.type === 'build' || qData.type === 'sequence') && (
+                                <div className="flex gap-2 flex-wrap justify-center mt-4 min-h-[60px] bg-white/50 w-full p-3 rounded-2xl border border-dashed border-purple-200">
+                                    {seqState.map((w, i) => (
+                                        <span key={i} className="bg-purple-100 text-purple-700 px-4 py-2 rounded-xl font-bold text-lg animate-pop-in premium-shadow">
+                                            {w}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Options / Action Buttons Area */}
+                    <div className={`space-y-3 mb-4 ${status !== 'playing' ? 'pointer-events-none' : ''}`}>
+                        {qData.type === 'obj' ? (
+                            qData.opts.map((opt, i) => (
+                                <Button key={i} variant="choice" onClick={(e) => handleAnswerClick(e, opt)}>
+                                    {opt}
+                                </Button>
+                            ))
+                        ) : (
+                            <div className="flex flex-wrap gap-3 justify-center">
+                                {qData.words.map((w, i) => {
+                                    const isUsed = seqState.includes(w);
+                                    return (
+                                        <button key={i} onClick={(e) => !isUsed && handleBuildWord(e, w)}
+                                            className={`px-5 py-3.5 rounded-2xl font-bold text-xl transition-all ${isUsed ? 'bg-gray-200/50 text-transparent border-transparent scale-90' : 'bg-white text-blue-600 border-b-4 border-blue-100 premium-shadow hover:-translate-y-1 active:scale-95'}`}>
+                                            {w}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    {status === 'timeout' && (
+                        <div className="mt-2 animate-slide-up">
+                            <Button onClick={() => { setTimeLeft(settings.time); generateQ(); }}>{t.playAgain}</Button>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [lang, setLang] = useState('ms');
+            const [screen, setScreen] = useState('login'); // login, home, setup, game, leaderboard
+            const [user, setUser] = useState({ name: '', age: 5, level: 2, avatar: '🤖', score: 0, stars: 0 });
+            const [settings, setSettings] = useState({ time: null, mode: 'obj', category: 'math' });
+            
+            const [fireworks, setFireworks] = useState([]);
+            const [flyingStars, setFlyingStars] = useState([]);
+
+            const t = DICT[lang];
+
+            const handleToggleLang = () => {
+                Sound.playSoftClick();
+                setLang(prev => prev === 'ms' ? 'en' : 'ms');
+            };
+
+            const triggerReward = (e, points) => {
+                const rect = e.target.getBoundingClientRect();
+                const x = rect.left + rect.width / 2;
+                const y = rect.top + rect.height / 2;
+
+                const newId = Date.now();
+                setFireworks(prev => [...prev, { id: newId, x, y }]);
+                setFlyingStars(prev => [...prev, { id: newId, x, y }]);
+                
+                Sound.playSuccess();
+                Sound.playSparkle();
+
+                setUser(prev => ({
+                    ...prev,
+                    score: prev.score + points,
+                    stars: prev.stars + 1
+                }));
+
+                setTimeout(() => {
+                    setFireworks(prev => prev.filter(f => f.id !== newId));
+                    setFlyingStars(prev => prev.filter(s => s.id !== newId));
+                }, 1500);
+            };
+
+            const renderLogin = () => (
+                <div className="w-full max-w-md p-8 glass-panel rounded-[3rem] animate-slide-up relative z-10 mx-4">
+                    <div className="text-center mb-6">
+                        <div className="inline-block p-4 bg-white rounded-full premium-shadow mb-3 animate-bounce-slow">
+                            <span className="text-5xl">✨</span>
+                        </div>
+                        <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-pink-500">
+                            {t.appName}
+                        </h1>
+                    </div>
+
+                    <div className="space-y-5">
+                        <div>
+                            <input type="text" placeholder={t.namePlaceholder} 
+                                className="w-full px-6 py-4 rounded-2xl bg-white/70 border-2 border-white focus:border-purple-400 focus:outline-none text-xl font-bold text-gray-700 text-center premium-shadow"
+                                value={user.name}
+                                onChange={(e) => setUser({...user, name: e.target.value})}
+                            />
+                        </div>
+                        <div>
+                            <input type="number" placeholder={t.agePlaceholder} min="3" max="7"
+                                className="w-full px-6 py-4 rounded-2xl bg-white/70 border-2 border-white focus:border-purple-400 focus:outline-none text-xl font-bold text-gray-700 text-center premium-shadow"
+                                value={user.age || ''}
+                                onChange={(e) => {
+                                    let age = parseInt(e.target.value);
+                                    let level = 1;
+                                    if(age >= 5 && age <= 6) level = 2;
+                                    if(age >= 7) level = 3;
+                                    setUser({...user, age: age, level: level})
+                                }}
+                            />
+                        </div>
+                        
+                        <div className="text-center">
+                            <p className="font-bold text-gray-600 mb-2">{t.selectAvatar}</p>
+                            <div className="grid grid-cols-4 gap-2 justify-center px-2">
+                                {AVATARS.map(av => (
+                                    <button key={av} onClick={() => { Sound.playSoftClick(); setUser({...user, avatar: av}) }}
+                                        className={`text-3xl p-2 rounded-2xl transition-all ${user.avatar === av ? 'bg-white premium-shadow scale-110 ring-4 ring-purple-300' : 'opacity-60 hover:opacity-100'}`}>
+                                        {av}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <Button onClick={() => {
+                            if(!user.name) return;
+                            Sound.init().then(() => setScreen('home'));
+                        }}>
+                            {t.startBtn}
+                        </Button>
+                    </div>
+                </div>
+            );
+
+            const renderHome = () => (
+                <div className="w-full h-full max-w-md mx-auto flex flex-col p-6 animate-fade-in relative z-10">
+                    {/* Top Bar */}
+                    <div className="flex justify-between items-center glass-panel p-4 rounded-3xl mb-6">
+                        <div className="flex items-center gap-3">
+                            <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center text-3xl premium-shadow animate-float">
+                                {user.avatar}
+                            </div>
+                            <div>
+                                <div className="font-extrabold text-gray-800 leading-tight">{user.name}</div>
+                                <div className="text-xs font-bold text-purple-500 bg-purple-100 px-2 py-0.5 rounded-full inline-block">
+                                    {t.level} {user.level}
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 font-bold text-xl text-yellow-500 bg-white/80 px-4 py-2 rounded-2xl">
+                            ⭐ {user.stars}
+                        </div>
+                    </div>
+
+                    {/* Categories */}
+                    <div className="flex-1 flex flex-col gap-5 justify-center">
+                        <button onClick={() => { Sound.playPop(); setSettings({...settings, category: 'math'}); setScreen('setup'); }}
+                            className="glass-panel p-6 rounded-[2rem] text-center btn-press hover:bg-white/80 transition-colors border-b-8 border-r-8 border-pink-200 flex flex-col items-center">
+                            <div className="text-6xl mb-3 animate-float">🔢</div>
+                            <h2 className="text-2xl font-extrabold text-pink-500">{t.mathCategory}</h2>
+                        </button>
+
+                        <button onClick={() => { Sound.playPop(); setSettings({...settings, category: 'reading'}); setScreen('setup'); }}
+                            className="glass-panel p-6 rounded-[2rem] text-center btn-press hover:bg-white/80 transition-colors border-b-8 border-r-8 border-blue-200 flex flex-col items-center">
+                            <div className="text-6xl mb-3 animate-float" style={{animationDelay: '1s'}}>📖</div>
+                            <h2 className="text-2xl font-extrabold text-blue-500">{t.readingCategory}</h2>
+                        </button>
+                    </div>
+
+                    {/* Bottom Action */}
+                    <div className="mt-6 flex justify-center">
+                        <button onClick={() => { Sound.playPop(); setScreen('leaderboard'); }}
+                            className="bg-white px-8 py-3.5 rounded-full font-bold text-purple-600 premium-shadow flex items-center gap-3 btn-press">
+                            🏆 {t.leaderboard}
+                        </button>
+                    </div>
+                </div>
+            );
+
+            const renderSetup = () => (
+                <div className="w-full h-full max-w-md mx-auto flex flex-col p-6 animate-slide-up relative z-10">
+                    <button onClick={() => { Sound.playSoftClick(); setScreen('home'); }} className="self-start bg-white/60 p-3 rounded-full mb-6">
+                        <i className="fas fa-arrow-left text-gray-700"></i>
+                    </button>
+
+                    <h2 className="text-2xl font-extrabold text-center mb-4 text-gray-800">{t.settings}</h2>
+
+                    <div className="space-y-3 mb-6">
+                        <Button variant={settings.time === 30 ? 'primary' : 'card'} onClick={() => setSettings({...settings, time: 30})}>
+                            ⏱ {t.time30}
+                        </Button>
+                        <Button variant={settings.time === 60 ? 'primary' : 'card'} onClick={() => setSettings({...settings, time: 60})}>
+                            ⏱ {t.time60}
+                        </Button>
+                        <Button variant={settings.time === null ? 'primary' : 'card'} onClick={() => setSettings({...settings, time: null})}>
+                            ∞ {t.timeInf}
+                        </Button>
+                    </div>
+
+                    <h2 className="text-2xl font-extrabold text-center mb-4 text-gray-800">{t.mode}</h2>
+                    <div className="space-y-3 mb-auto">
+                        <Button variant={settings.mode === 'obj' ? 'primary' : 'card'} onClick={() => setSettings({...settings, mode: 'obj'})}>
+                            🎯 {t.modeObj}
+                        </Button>
+                        <Button variant={settings.mode === 'mix' ? 'primary' : 'card'} onClick={() => setSettings({...settings, mode: 'mix'})}>
+                            🎲 {t.modeMix}
+                        </Button>
+                    </div>
+
+                    <div className="mt-6">
+                        <Button onClick={() => { Sound.playSuccess(); setScreen('game'); }}>{t.startBtn}</Button>
+                    </div>
+                </div>
+            );
+
+            const renderLeaderboard = () => {
+                const sorted = [...MOCK_LEADERBOARD, { id: 0, name: user.name || 'Anda', score: user.score, stars: user.stars, avatar: user.avatar }]
+                    .sort((a, b) => b.score - a.score);
+
+                return (
+                    <div className="w-full h-full max-w-md mx-auto flex flex-col p-6 animate-slide-up relative z-10">
+                        <div className="flex justify-between items-center mb-6">
+                            <button onClick={() => { Sound.playSoftClick(); setScreen('home'); }} className="bg-white/60 p-3 rounded-full">
+                                <i className="fas fa-arrow-left text-gray-700"></i>
+                            </button>
+                            <h2 className="text-2xl font-extrabold text-gray-800">🏆 {t.leaderboard}</h2>
+                            <div className="w-10"></div>
+                        </div>
+
+                        <div className="flex-1 space-y-3 overflow-y-auto hide-scrollbar pb-10">
+                            {sorted.map((p, idx) => (
+                                <div key={p.id} className={`glass-panel p-4 rounded-3xl flex items-center gap-4 ${p.id === 0 ? 'border-4 border-yellow-400 bg-white/90' : ''}`}>
+                                    <div className="text-2xl font-bold w-8 text-center text-gray-400">
+                                        {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
+                                    </div>
+                                    <div className="text-4xl">{p.avatar}</div>
+                                    <div className="flex-1">
+                                        <div className="font-extrabold text-gray-800">{p.name}</div>
+                                        <div className="text-sm font-bold text-gray-500">{p.score} pt</div>
+                                    </div>
+                                    <div className="text-lg font-bold text-yellow-500 bg-yellow-50 px-3 py-1 rounded-xl">
+                                        ⭐ {p.stars}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="w-full h-full relative text-gray-800 font-sans">
+                    {/* Language Toggle */}
+                    <div className="absolute top-4 right-4 z-50">
+                        <button onClick={handleToggleLang} className="glass-panel px-4 py-2 rounded-full font-bold text-gray-700 flex items-center gap-2 hover:bg-white transition-colors premium-shadow">
+                            <span className="text-xl">{lang === 'ms' ? '🇲🇾' : '🇬🇧'}</span>
+                            <span>{lang.toUpperCase()}</span>
+                        </button>
+                    </div>
+
+                    {/* Screens */}
+                    {screen === 'login' && renderLogin()}
+                    {screen === 'home' && renderHome()}
+                    {screen === 'setup' && renderSetup()}
+                    {screen === 'game' && <Game settings={settings} user={user} t={t} triggerReward={triggerReward} onExit={() => { Sound.playSoftClick(); setScreen('home'); }} />}
+                    {screen === 'leaderboard' && renderLeaderboard()}
+
+                    {/* Particle/Reward Overlay */}
+                    {fireworks.map(f => <BungaApi key={`fw-${f.id}`} x={f.x} y={f.y} />)}
+                    {flyingStars.map(s => <FlyingStar key={`star-${s.id}`} startX={s.x} startY={s.y} />)}
+                    
+                    {/* Background decorative blobs */}
+                    <div className="fixed top-[-10%] left-[-10%] w-64 h-64 bg-pink-300 rounded-full mix-blend-multiply filter blur-3xl opacity-50 animate-float" style={{animationDuration: '7s'}}></div>
+                    <div className="fixed bottom-[-10%] right-[-10%] w-80 h-80 bg-purple-300 rounded-full mix-blend-multiply filter blur-3xl opacity-50 animate-float" style={{animationDuration: '5s', animationDelay: '2s'}}></div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
